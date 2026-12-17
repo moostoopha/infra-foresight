@@ -1,0 +1,58 @@
+# Example: gate `terraform apply` on infra-foresight and post the report on the PR.
+# Copy into your Terraform repo's .github/workflows/ and adjust paths/credentials.
+name: terraform-foresight
+
+on:
+  pull_request:
+    paths: ["**.tf"]
+
+permissions:
+  contents: read
+  pull-requests: write   # to post the report as a PR comment
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false   # keep `terraform show -json` output clean
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install infra-foresight
+        run: pip install "git+https://github.com/moostoopha/infra-foresight.git"
+
+      - name: Terraform plan
+        run: |
+          terraform init -input=false
+          terraform plan -input=false -out=tfplan
+          terraform show -json tfplan > plan.json
+        # env: AWS credentials / OIDC role go here
+
+      - name: Foresight report
+        id: foresight
+        run: |
+          set +e
+          infra-foresight plan.json --format markdown > foresight.md
+          echo "exit=$?" >> "$GITHUB_OUTPUT"
+          cat foresight.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Comment on PR
+        if: always()
+        uses: marocchino/sticky-pull-request-comment@v2
+        with:
+          header: infra-foresight
+          path: foresight.md
+
+      - name: Gate on high-risk changes
+        if: steps.foresight.outputs.exit != '0'
+        run: |
+          echo "infra-foresight found high-risk changes - see the PR comment."
+          exit 1
+        # Accept a reviewed, intentional change:
+        # infra-foresight plan.json --ignore aws_instance.legacy

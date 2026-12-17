@@ -1,0 +1,322 @@
+{
+  "format_version": "1.2",
+  "terraform_version": "1.9.5",
+  "resource_changes": [
+    {
+      "address": "aws_db_instance.orders",
+      "mode": "managed",
+      "type": "aws_db_instance",
+      "name": "orders",
+      "change": {
+        "actions": [
+          "delete",
+          "create"
+        ],
+        "replace_paths": [
+          [
+            "engine_version"
+          ]
+        ],
+        "before": {
+          "identifier": "orders-prod",
+          "engine_version": "13.12",
+          "deletion_protection": false,
+          "skip_final_snapshot": true
+        },
+        "after": {
+          "identifier": "orders-prod",
+          "engine_version": "16.3",
+          "deletion_protection": false,
+          "skip_final_snapshot": true
+        }
+      }
+    },
+    {
+      "address": "aws_lb.public",
+      "mode": "managed",
+      "type": "aws_lb",
+      "name": "public",
+      "change": {
+        "actions": [
+          "delete",
+          "create"
+        ],
+        "replace_paths": [
+          [
+            "internal"
+          ]
+        ],
+        "before": {
+          "internal": true
+        },
+        "after": {
+          "internal": false
+        }
+      }
+    },
+    {
+      "address": "aws_s3_bucket.invoices",
+      "mode": "managed",
+      "type": "aws_s3_bucket",
+      "name": "invoices",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {
+          "bucket": "acme-invoices",
+          "force_destroy": false
+        },
+        "after": {
+          "bucket": "acme-invoices",
+          "force_destroy": true
+        }
+      }
+    },
+    {
+      "address": "aws_instance.legacy_api",
+      "mode": "managed",
+      "type": "aws_instance",
+      "name": "legacy_api",
+      "change": {
+        "actions": [
+          "delete"
+        ],
+        "before": {
+          "instance_type": "t3.large"
+        },
+        "after": null
+      }
+    },
+    {
+      "address": "aws_instance.api",
+      "mode": "managed",
+      "type": "aws_instance",
+      "name": "api",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "instance_type": "t3.large"
+        }
+      }
+    },
+    {
+      "address": "aws_eks_node_group.workers",
+      "mode": "managed",
+      "type": "aws_eks_node_group",
+      "name": "workers",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {
+          "desired_size": 3,
+          "instance_type": "m5.large"
+        },
+        "after": {
+          "desired_size": 8,
+          "instance_type": "m5.large"
+        }
+      }
+    },
+    {
+      "address": "aws_elasticache_cluster.sessions",
+      "mode": "managed",
+      "type": "aws_elasticache_cluster",
+      "name": "sessions",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {
+          "node_type": "cache.t3.medium"
+        },
+        "after": {
+          "node_type": "cache.r6g.2xlarge"
+        }
+      }
+    },
+    {
+      "address": "tls_self_signed_cert.internal",
+      "mode": "managed",
+      "type": "tls_self_signed_cert",
+      "name": "internal",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "validity_period_hours": 168
+        }
+      }
+    },
+    {
+      "address": "aws_security_group_rule.ssh",
+      "mode": "managed",
+      "type": "aws_security_group_rule",
+      "name": "ssh",
+      "change": {
+        "actions": [
+          "create"
+        ],
+        "before": null,
+        "after": {
+          "type": "ingress",
+          "from_port": 22,
+          "to_port": 22,
+          "protocol": "tcp",
+          "cidr_blocks": [
+            "0.0.0.0/0"
+          ]
+        }
+      }
+    },
+    {
+      "address": "aws_route53_record.api",
+      "mode": "managed",
+      "type": "aws_route53_record",
+      "name": "api",
+      "change": {
+        "actions": [
+          "no-op"
+        ],
+        "before": {},
+        "after": {}
+      }
+    }
+  ],
+  "resource_drift": [
+    {
+      "address": "aws_security_group.app",
+      "mode": "managed",
+      "type": "aws_security_group",
+      "name": "app",
+      "change": {
+        "actions": [
+          "update"
+        ],
+        "before": {},
+        "after": {}
+      }
+    }
+  ],
+  "configuration": {
+    "root_module": {
+      "resources": [
+        {
+          "address": "aws_db_instance.orders",
+          "type": "aws_db_instance",
+          "name": "orders",
+          "expressions": {}
+        },
+        {
+          "address": "aws_lb.public",
+          "type": "aws_lb",
+          "name": "public",
+          "expressions": {}
+        },
+        {
+          "address": "aws_lb_listener.https",
+          "type": "aws_lb_listener",
+          "name": "https",
+          "expressions": {
+            "load_balancer_arn": {
+              "references": [
+                "aws_lb.public.arn",
+                "aws_lb.public"
+              ]
+            }
+          }
+        },
+        {
+          "address": "aws_route53_record.api",
+          "type": "aws_route53_record",
+          "name": "api",
+          "expressions": {
+            "alias": [
+              {
+                "name": {
+                  "references": [
+                    "aws_lb.public.dns_name",
+                    "aws_lb.public"
+                  ]
+                }
+              }
+            ]
+          }
+        },
+        {
+          "address": "aws_ssm_parameter.db_url",
+          "type": "aws_ssm_parameter",
+          "name": "db_url",
+          "expressions": {
+            "value": {
+              "references": [
+                "aws_db_instance.orders.endpoint",
+                "aws_db_instance.orders"
+              ]
+            }
+          }
+        },
+        {
+          "address": "aws_instance.legacy_api",
+          "type": "aws_instance",
+          "name": "legacy_api",
+          "expressions": {}
+        },
+        {
+          "address": "aws_instance.api",
+          "type": "aws_instance",
+          "name": "api",
+          "expressions": {}
+        }
+      ],
+      "outputs": {
+        "db_endpoint": {
+          "expression": {
+            "references": [
+              "aws_db_instance.orders.endpoint",
+              "aws_db_instance.orders"
+            ]
+          }
+        }
+      },
+      "module_calls": {
+        "billing": {
+          "module": {
+            "resources": [
+              {
+                "address": "aws_lambda_function.invoice_job",
+                "type": "aws_lambda_function",
+                "name": "invoice_job",
+                "expressions": {
+                  "environment": [
+                    {
+                      "variables": {
+                        "references": [
+                          "var.db_param_name"
+                        ]
+                      }
+                    }
+                  ]
+                }
+              }
+            ]
+          },
+          "expressions": {
+            "db_param_name": {
+              "references": [
+                "aws_ssm_parameter.db_url.name",
+                "aws_ssm_parameter.db_url"
+              ]
+            }
+          }
+        }
+      }
+    }
+  }
+}
