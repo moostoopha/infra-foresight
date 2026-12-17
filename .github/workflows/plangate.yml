@@ -1,0 +1,37 @@
+# Example: gate `terraform apply` on plangate.
+# Copy into your Terraform repo's .github/workflows/ and adjust paths/credentials.
+name: terraform-plan-gate
+
+on:
+  pull_request:
+    paths: ["**.tf"]
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false   # keep `terraform show -json` output clean
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install plangate
+        run: pip install "git+https://github.com/<you>/plangate.git"
+        # or, if plangate lives in this repo: pip install ./plangate
+
+      - name: Terraform plan
+        run: |
+          terraform init -input=false
+          terraform plan -input=false -out=tfplan
+          terraform show -json tfplan > plan.json
+        # env: AWS credentials / OIDC role go here
+
+      - name: Gate on risky changes
+        run: plangate plan.json
+        # Accept a reviewed, intentional change:
+        # run: plangate plan.json --ignore aws_instance.legacy
