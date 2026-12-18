@@ -3,14 +3,15 @@ requires = ["setuptools>=61"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "plangate"
-version = "0.1.0"
-description = "Fail CI on risky Terraform plan changes"
+name = "infra-foresight"
+version = "0.2.0"
+description = "See what a Terraform plan will break, the safer way to do it, and what happens next"
 readme = "README.md"
 requires-python = ">=3.8"
+keywords = ["terraform", "devops", "sre", "ci", "guardrails", "ai-agents"]
 
 [project.scripts]
-plangate = "plangate:main"
+infra-foresight = "infra_foresight:main"
 
 [tool.setuptools]
-py-modules = ["plangate"]
+py-modules = ["infra_foresight"]
