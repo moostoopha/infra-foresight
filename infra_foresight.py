@@ -12,6 +12,7 @@ Usage:
     terraform show -json tfplan > plan.json
     infra-foresight plan.json                 # exit 0 = PASS, 1 = FAIL, 2 = bad input
     infra-foresight plan.json --format markdown > report.md   # e.g. for a PR comment
+    infra-foresight plan.json --format agent  # one-line JSON verdict for an AI agent
 """
 import argparse
 import json
@@ -670,7 +671,58 @@ def render_json(findings, changes, fail_on=HIGH):
                        "findings": [f.to_dict() for f in findings]}, indent=2)
 
 
-RENDERERS = {"text": render_text, "markdown": render_markdown, "json": render_json}
+AGENT_INSTRUCTIONS = {
+    "block": "Do NOT run `terraform apply`. Fix each item in `block` (see `fix`), re-plan and "
+             "re-check. If a change is intentional, stop and ask a human to approve it; they can "
+             "accept it with `--ignore <address>`.",
+    "review": "Safe to apply only after a human has seen the items in `review`. Summarise them "
+              "for the approver; do not ignore them on your own.",
+    "proceed": "No risky changes found. You may run `terraform apply` on this exact plan.",
+}
+
+
+def agent_verdict(findings, changes, fail_on=HIGH):
+    """A compact, machine-first verdict for an AI agent that is about to run `apply`.
+
+    verdict: "block"   - findings at or above --fail-on; the agent must not apply
+             "review"  - medium/high findings below the threshold; a human should look
+             "proceed" - nothing risky (info-level notes at most)
+    """
+    bad = failing(findings, fail_on)
+    bad_ids = set(id(f) for f in bad)
+    review = [f for f in findings if id(f) not in bad_ids and f.severity != INFO]
+    notes = [f for f in findings if id(f) not in bad_ids and f.severity == INFO]
+    verdict = "block" if bad else ("review" if review else "proceed")
+
+    def item(f):
+        d = {"address": f.address, "rule": f.rule, "severity": f.severity, "why": f.reason}
+        if f.suggestions:
+            d["fix"] = f.suggestions[0]
+        if f.blast:
+            d["blast"] = len(f.blast)
+            d["affects"] = f.blast[:3]
+        return d
+
+    return {
+        "tool": "infra-foresight", "version": __version__,
+        "verdict": verdict,
+        "safe_to_apply": verdict == "proceed",
+        "summary": f"{len(bad)} blocking, {len(review)} to review, {len(notes)} note(s) "
+                   f"in {changes} change(s)",
+        "instruction": AGENT_INSTRUCTIONS[verdict],
+        "block": [item(f) for f in bad],
+        "review": [item(f) for f in review],
+        "notes": [f"{f.address}: {f.reason}" for f in notes],
+    }
+
+
+def render_agent(findings, changes, fail_on=HIGH):
+    return json.dumps(agent_verdict(findings, changes, fail_on), separators=(",", ":"),
+                      ensure_ascii=False)
+
+
+RENDERERS = {"text": render_text, "markdown": render_markdown, "json": render_json,
+             "agent": render_agent}
 
 
 def main(argv=None):

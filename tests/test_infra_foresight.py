@@ -187,6 +187,50 @@ class CliTests(unittest.TestCase):
         self.assertEqual(ift.evaluate({"format_version": "1.2"}), ([], 0))
 
 
+class AgentModeTests(unittest.TestCase):
+    def run_agent(self, *argv):
+        out = io.StringIO()
+        with redirect_stdout(out), redirect_stderr(io.StringIO()):
+            code = ift.main(list(argv) + ["--format", "agent"])
+        text = out.getvalue()
+        self.assertEqual(text.strip().count("\n"), 0, "agent output must be one line")
+        return code, json.loads(text)
+
+    def test_block_on_risky_sample(self):
+        code, v = self.run_agent(os.path.join(SAMPLES, "risky.json"))
+        self.assertEqual(code, 1)
+        self.assertEqual(v["verdict"], "block")
+        self.assertFalse(v["safe_to_apply"])
+        self.assertIn("Do NOT run `terraform apply`", v["instruction"])
+        self.assertTrue(all(i["severity"] == "high" for i in v["block"]))
+        self.assertTrue(all("fix" in i for i in v["block"]))
+
+    def test_proceed_on_safe_sample(self):
+        code, v = self.run_agent(os.path.join(SAMPLES, "safe.json"))
+        self.assertEqual(code, 0)
+        self.assertEqual((v["verdict"], v["safe_to_apply"], v["block"], v["review"]),
+                         ("proceed", True, [], []))
+
+    def test_review_when_below_threshold(self):
+        findings, changes = ift.evaluate(plan(rc("aws_instance.a", "aws_instance", ["delete"])))
+        v = ift.agent_verdict(findings, changes)
+        self.assertEqual(v["verdict"], "review")
+        self.assertEqual([i["rule"] for i in v["review"]], ["destroy"])
+        self.assertEqual(ift.agent_verdict(findings, changes, "medium")["verdict"], "block")
+
+    def test_info_only_is_proceed_with_notes(self):
+        r = rc("aws_iam_access_key.k", "aws_iam_access_key", ["create"], {})
+        v = ift.agent_verdict(*ift.evaluate(plan(r)))
+        self.assertEqual(v["verdict"], "proceed")
+        self.assertEqual(len(v["notes"]), 1)
+
+    def test_blast_is_compact(self):
+        _, v = self.run_agent(os.path.join(SAMPLES, "foresight.json"))
+        db = next(i for i in v["block"] if i["address"] == "aws_db_instance.orders")
+        self.assertEqual(db["blast"], 3)
+        self.assertLessEqual(len(db["affects"]), 3)
+
+
 def cfg(resources, outputs=None, module_calls=None):
     return {"root_module": {"resources": resources, "outputs": outputs or {},
                             "module_calls": module_calls or {}}}
