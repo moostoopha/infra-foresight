@@ -25,7 +25,8 @@ terraform show -json tfplan > plan.json
 
 infra-foresight plan.json                     # human-readable report
 infra-foresight plan.json --format markdown   # for a PR comment
-infra-foresight plan.json --format json       # for bots and agents
+infra-foresight plan.json --format json       # full report for bots
+infra-foresight plan.json --format agent      # one-line verdict for an AI agent
 terraform show -json tfplan | infra-foresight -   # stdin works too
 ```
 
@@ -61,6 +62,35 @@ FORESIGHT - what happens next
   INFO   [cost-jump      ]  aws_eks_node_group.workers
          -> `desired_size` grows 3 -> 8 (x2.7); cost scales with it
 ```
+
+## Agent mode
+
+Put `infra-foresight` between an AI agent and `terraform apply`.
+`--format agent` prints a single line of JSON that an agent can act on without
+parsing a report:
+
+```bash
+infra-foresight plan.json --format agent
+```
+
+```json
+{"tool":"infra-foresight","version":"0.2.0","verdict":"block","safe_to_apply":false,
+ "summary":"4 blocking, 8 to review, 2 note(s) in 9 change(s)",
+ "instruction":"Do NOT run `terraform apply`. Fix each item in `block` (see `fix`), re-plan and re-check. ...",
+ "block":[{"address":"aws_db_instance.orders","rule":"data-loss","severity":"high",
+           "why":"aws_db_instance will be REPLACED ...","fix":"Take a snapshot/backup of aws_db_instance.orders before applying.",
+           "blast":3,"affects":["aws_ssm_parameter.db_url","output.db_endpoint","module.billing"]}],
+ "review":[...],"notes":[...]}
+```
+
+| `verdict` | Meaning | Exit code |
+|---|---|---|
+| `block` | findings at or above `--fail-on`; the agent must not apply | 1 |
+| `review` | medium/high findings below the threshold; a human should look first | 0 |
+| `proceed` | nothing risky (info notes at most); `safe_to_apply` is `true` | 0 |
+
+Each item carries only the first fix and up to three affected dependents, to
+keep the agent's context small. Use `--format json` for the full report.
 
 ## What it checks
 
