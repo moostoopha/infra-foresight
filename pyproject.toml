@@ -7,7 +7,7 @@ name = "infra-foresight"
 version = "0.2.0"
 description = "See what a Terraform plan will break, the safer way to do it, and what happens next"
 readme = "README.md"
-requires-python = ">=3.8"
+requires-python = ">=3.10"
 keywords = ["terraform", "devops", "sre", "ci", "guardrails", "ai-agents"]
 
 [project.scripts]
