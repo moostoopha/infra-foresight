@@ -125,7 +125,7 @@ python3 infra_foresight.py samples/risky.json       # FAIL
 python3 infra_foresight.py samples/foresight.json   # FAIL, shows every rule
 ```
 
-Requires Python 3.8+; no third-party packages.
+Requires Python 3.10+; no third-party packages.
 
 ## Limitations
 
